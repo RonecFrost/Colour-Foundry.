@@ -22,15 +22,20 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
       - run: sdkmanager --list_installed
+      - name: Restore debug signing key for future updates
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: colour-foundry-debug-signing-v2
       - run: gradle :app:assembleDebug --no-daemon
-      - run: cp app/build/outputs/apk/debug/app-debug.apk ColourFoundry_v0.1.apk
+      - run: cp app/build/outputs/apk/debug/app-debug.apk ColourFoundry_v0.2.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: ColourFoundry_v0.1_APK
-          path: ColourFoundry_v0.1.apk
+          name: ColourFoundry_v0.2_APK
+          path: ColourFoundry_v0.2.apk
       - name: Publish APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view v0.1 >/dev/null 2>&1 || gh release create v0.1 --title 'Colour Foundry V0.1' --notes 'First Android prototype.'
-          gh release upload v0.1 ColourFoundry_v0.1.apk --clobber
+          gh release view v0.2 >/dev/null 2>&1 || gh release create v0.2 --title 'Colour Foundry V0.2' --notes 'Rounded artwork, full-image hint and project search.'
+          gh release upload v0.2 ColourFoundry_v0.2.apk --clobber
