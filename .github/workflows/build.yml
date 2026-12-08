@@ -1,0 +1,41 @@
+name: Build Colour Foundry APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - 'ColourFoundry_v0.1_Android_Source.zip'
+      - '.github/workflows/build.yml'
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract Android project
+        run: |
+          test -f ColourFoundry_v0.1_Android_Source.zip
+          mkdir project
+          unzip -q ColourFoundry_v0.1_Android_Source.zip -d project
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - run: sdkmanager 'platforms;android-34' 'build-tools;34.0.0'
+      - run: gradle :app:assembleDebug --no-daemon
+        working-directory: project
+      - run: cp project/app/build/outputs/apk/debug/app-debug.apk ColourFoundry_v0.1.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ColourFoundry_v0.1_APK
+          path: ColourFoundry_v0.1.apk
+      - name: Publish APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view v0.1 >/dev/null 2>&1 || gh release create v0.1 --title 'Colour Foundry V0.1' --notes 'First Android prototype.'
+          gh release upload v0.1 ColourFoundry_v0.1.apk --clobber
