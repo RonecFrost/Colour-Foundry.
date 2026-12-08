@@ -28,14 +28,14 @@ jobs:
           path: ~/.android/debug.keystore
           key: colour-foundry-debug-signing-v2
       - run: gradle :app:assembleDebug --no-daemon
-      - run: cp app/build/outputs/apk/debug/app-debug.apk ColourFoundry_v0.2.apk
+      - run: cp app/build/outputs/apk/debug/app-debug.apk ColourFoundry_v0.3.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: ColourFoundry_v0.2_APK
-          path: ColourFoundry_v0.2.apk
+          name: ColourFoundry_v0.3_APK
+          path: ColourFoundry_v0.3.apk
       - name: Publish APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view v0.2 >/dev/null 2>&1 || gh release create v0.2 --title 'Colour Foundry V0.2' --notes 'Rounded artwork, full-image hint and project search.'
-          gh release upload v0.2 ColourFoundry_v0.2.apk --clobber
+          gh release view v0.3 >/dev/null 2>&1 || gh release create v0.3 --title 'Colour Foundry V0.3' --notes 'Psychedelic spectrum, saved palettes, Pre-Pick, hue preview and solved-puzzle reveal.'
+          gh release upload v0.3 ColourFoundry_v0.3.apk --clobber
