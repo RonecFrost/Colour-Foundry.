@@ -22,20 +22,59 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
       - run: sdkmanager --list_installed
-      - name: Restore debug signing key for future updates
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: colour-foundry-debug-signing-v2
+      - name: Configure permanent signing or isolated preview
+        env:
+          SIGNING_KEY: ${{ secrets.CF_SIGNING_KEY_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$SIGNING_KEY" ]; then
+            KEYFILE="$RUNNER_TEMP/colour-foundry.jks"
+            umask 077
+            printf '%s' "$SIGNING_KEY" | base64 --decode > "$KEYFILE"
+            test -s "$KEYFILE"
+            keytool -list -keystore "$KEYFILE" -storepass android -alias androiddebugkey >/dev/null
+            echo "CF_SIGNING_KEYSTORE=$KEYFILE" >> "$GITHUB_ENV"
+            echo "CF_PREVIEW=false" >> "$GITHUB_ENV"
+            echo "APK_NAME=ColourFoundry_v0.5.apk" >> "$GITHUB_ENV"
+            echo "RELEASE_TAG=v0.5" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Permanent signing secret missing; compiling isolated preview (different package ID). Existing app will not be replaced."
+            echo "CF_PREVIEW=true" >> "$GITHUB_ENV"
+            echo "APK_NAME=ColourFoundry_v0.5_PREVIEW.apk" >> "$GITHUB_ENV"
+            echo "RELEASE_TAG=v0.5-preview" >> "$GITHUB_ENV"
+          fi
       - run: gradle :app:assembleDebug --no-daemon
-      - run: cp app/build/outputs/apk/debug/app-debug.apk ColourFoundry_v0.4.apk
+      - name: Verify APK signing and package identity
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$APK"
+          PKG=$("$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$APK" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+          if [ "$CF_PREVIEW" = true ]; then
+            test "$PKG" = com.colourfoundry.app.preview
+          else
+            test "$PKG" = com.colourfoundry.app
+            EXPECTED=$(keytool -list -v -keystore "$CF_SIGNING_KEYSTORE" -storepass android -alias androiddebugkey | awk '/SHA256:/{print $2;exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')
+            ACTUAL=$("$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$APK" | awk '/Signer #1 certificate SHA-256 digest:/{print $NF;exit}')
+            test -n "$EXPECTED"
+            test "$EXPECTED" = "$ACTUAL"
+          fi
+          cp "$APK" "$APK_NAME"
       - uses: actions/upload-artifact@v4
         with:
-          name: ColourFoundry_v0.4_APK
-          path: ColourFoundry_v0.4.apk
+          name: ${{ env.APK_NAME }}
+          path: ${{ env.APK_NAME }}
       - name: Publish APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view v0.4 >/dev/null 2>&1 || gh release create v0.4 --title 'Colour Foundry V0.4' --notes 'Spatial tie-dye psychedelic mode, Thermal filter, adjustable pattern controls and hummingbird launcher icon.'
-          gh release upload v0.4 ColourFoundry_v0.4.apk --clobber
+          if [ "$CF_PREVIEW" = true ]; then
+            gh release view "$RELEASE_TAG" >/dev/null 2>&1 || gh release create "$RELEASE_TAG" --prerelease --title 'Colour Foundry V0.5 Preview' --notes 'Separate preview app; does not replace the old app or its projects. Configure the permanent signing secret for normal updates.'
+          else
+            gh release view "$RELEASE_TAG" >/dev/null 2>&1 || gh release create "$RELEASE_TAG" --title 'Colour Foundry V0.5' --notes 'Zen hue wheel, saturation and brightness control, project swatches, eyedropper, backup and restore, permanent signing.'
+          fi
+          gh release upload "$RELEASE_TAG" "$APK_NAME" --clobber
+      - name: Remove signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/colour-foundry.jks"
